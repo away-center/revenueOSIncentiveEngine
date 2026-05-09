@@ -3,107 +3,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { loadAppState, saveAppState } from '@/lib/supabaseState';
 
-const DEFAULT_RULES = {
+const REQUIRED_STATE_KEYS = ['rules', 'deals', 'centers', 'targets', 'users'];
+
+const EMPTY_RULES = {
   formulaMode: 'seat',
-  pointValue: 50,
-  capMultiplierMin: 0.5,
-  capMultiplierMax: 2.0,
-  targetSlabs: [
-    { min: 0, max: 60, pointValue: 40 },
-    { min: 60, max: 80, pointValue: 50 },
-    { min: 80, max: 100, pointValue: 60 },
-    { min: 100, max: 120, pointValue: 75 },
-    { min: 120, max: 9999, pointValue: 90 },
-  ],
-  dealTypePoints: {
-    'New Membership': { 24: 22, 18: 20, 12: 18, 9: 16, 6: 14, 3: 12, 0: 12 },
-    'Enterprise Office': { 24: 9, 18: 8, 12: 7, 9: 6, 6: 5, 3: 4, 0: 4 },
-    'Upsell': { 24: 5.5, 18: 5, 12: 4.5, 9: 4, 6: 3.5, 3: 3, 0: 3 },
-    'Virtual Office': { 24: 18, 18: 16, 12: 14, 9: 14, 6: 14, 3: 14, 0: 14 },
-    'Managed Office': { 24: 9, 18: 8, 12: 7, 9: 6, 6: 5, 3: 4, 0: 4 },
-    'Private Cabin': { 24: 22, 18: 20, 12: 18, 9: 16, 6: 14, 3: 12, 0: 12 },
-    'Day Pass': { 24: 0.3, 18: 0.3, 12: 0.3, 9: 0.3, 6: 0.3, 3: 0.3, 0: 0.3 },
-    'Meeting Room': { 24: 0.3, 18: 0.3, 12: 0.3, 9: 0.3, 6: 0.3, 3: 0.3, 0: 0.3 },
-    'Flex Pass': { 24: 5, 18: 5, 12: 5, 9: 5, 6: 5, 3: 5, 0: 5 },
-  },
-  dealTypePercent: {
-    'New Membership': 0.06, 'Enterprise Office': 0.04, 'Managed Office': 0.04,
-    'Private Cabin': 0.06, 'Upsell': 0.05, 'Virtual Office': 0.08,
-    'Day Pass': 0.02, 'Meeting Room': 0.02, 'Flex Pass': 0.05,
-  },
-  lockInMultiplier: { 24: 1.3, 18: 1.15, 12: 1.0, 9: 0.9, 6: 0.8, 3: 0.7, 0: 0.6 },
-  revenueQualityMultipliers: {
-    'Rack rate': 1.20, 'Standard approved': 1.00, 'Discounted approved': 0.80,
-    'Heavily discounted': 0.50, 'Strategic exception': 1.00,
-  },
-  collectionMultipliers: {
-    'Full (Agreement+Invoice+SD)': 1.00, 'SD pending': 0.60,
-    'Partial first month': 0.40, 'Verbal only': 0.00, 'Overdue': 0.00,
-  },
-  retentionMultipliers: {
-    'Active 60+ days': 1.00, 'Active <60 days': 1.00,
-    'Cancelled <60 days': 0.50, 'Defaulted': 0.50, 'Fraud/fake': 0.00,
-  },
-  occupancyRamp: [
-    { min: 0, max: 30, multiplier: 1.25 },
-    { min: 30, max: 50, multiplier: 1.15 },
-    { min: 50, max: 75, multiplier: 1.00 },
-    { min: 75, max: 90, multiplier: 0.90 },
-    { min: 90, max: 101, multiplier: 0.75 },
-  ],
-  roleSplits: {
-    'IS sourced, CM toured, IS closed': { IS: 0.65, CM: 0.25, Marketing: 0.10 },
-    'IS handled fully': { IS: 0.90, CenterPool: 0.10 },
-    'CM sourced and closed': { CM: 0.80, CenterPool: 0.20 },
-    'Existing member upsell': { CM: 0.60, IS: 0.30, Marketing: 0.10 },
-    'Broker lead': { IS: 0.30, CM: 0.10 },
-    'Founder sourced/closed': { IS: 0.20, CM: 0.20 },
-    'Walk-in closed by CM': { CM: 0.95, IS: 0.05 },
-  },
-  brokerReduction: 0.35,
-  founderExecutionMultiplier: 0.40,
-  releasedTranchePct: 0.50,
+  pointValue: 0,
+  capMultiplierMin: 0,
+  capMultiplierMax: 0,
+  targetSlabs: [],
+  dealTypePoints: {},
+  dealTypePercent: {},
+  lockInMultiplier: {},
+  revenueQualityMultipliers: {},
+  collectionMultipliers: {},
+  retentionMultipliers: {},
+  occupancyRamp: [],
+  roleSplits: {},
+  brokerReduction: 0,
+  founderExecutionMultiplier: 0,
+  releasedTranchePct: 0,
   retentionDays: 60,
-  flagThresholds: { highMrrAmount: 100000, heavyDiscountPct: 25 },
+  flagThresholds: { highMrrAmount: 0, heavyDiscountPct: 0 },
 };
-
-const DEFAULT_CENTERS = [
-  { id: 'kol-ex', name: 'Kolkata Existing', city: 'Kolkata', currentMRR: 1150000, potentialMRR: 1500000, monthlyTarget: 125000, occupancy: 80, totalSeats: 100, priorityTags: ['Renewal saved', 'Upsell', 'Price increase'] },
-  { id: 'kol-new', name: 'Kolkata New (Eden/Writers/Mission Row)', city: 'Kolkata', currentMRR: 0, potentialMRR: 750000, monthlyTarget: 150000, occupancy: 5, totalSeats: 80, priorityTags: ['First 25 seats', 'Anchor tenant', '6+ month lock-in'] },
-  { id: 'viz-dg', name: 'Vizag Daba Gardens', city: 'Vizag', currentMRR: 300000, potentialMRR: 1000000, monthlyTarget: 150000, occupancy: 30, totalSeats: 60, priorityTags: ['First-time companies', '2+ seat cabins', 'Referrals'] },
-  { id: 'blr-kor', name: 'Bangalore Koramangala', city: 'Bangalore', currentMRR: 450000, potentialMRR: 1200000, monthlyTarget: 200000, occupancy: 38, totalSeats: 80, priorityTags: ['Premium pricing', 'Private cabins', '12-month contracts'] },
-];
-
-const DEFAULT_USERS = [
-  { id: 'u-founder', name: 'Udbhav (Founder)', role: 'Founder' },
-  { id: 'u-mainak', name: 'Mainak', role: 'Inside Sales' },
-  { id: 'u-cm-kol', name: 'CM Kolkata', role: 'Community Manager' },
-  { id: 'u-cm-viz', name: 'CM Vizag', role: 'Community Manager' },
-  { id: 'u-cm-blr', name: 'CM Bangalore', role: 'Community Manager' },
-  { id: 'u-mkt', name: 'Marketing', role: 'Marketing' },
-];
-
-const SAMPLE_DEALS = [
-  { id: 'd-001', companyName: 'Acme Designs Pvt Ltd', centerId: 'kol-ex', startMonth: '2026-04', dealType: 'New Membership', lockInTerm: 12, exitClauseMonths: null, seats: 4, monthlyRevenue: 60000, oldMonthlyRevenue: 0, securityDeposit: 120000, rateType: 'Standard approved', leadSource: 'Meta', brokerInvolved: false, founderSourced: false, founderClosed: false, agreementSigned: true, firstInvoicePaid: true, sdPaid: true, retentionStatus: 'Active 60+ days', isOwnerId: 'u-mainak', cmOwnerId: 'u-cm-kol', closerOwnerId: 'u-mainak', marketingOwnerId: 'u-mkt', roleSplitRule: 'IS sourced, CM toured, IS closed', notes: 'Meta lead, closed in 8 days', approvalStatus: 'Approved' },
-  { id: 'd-002', companyName: 'Vizag Tech Solutions', centerId: 'viz-dg', startMonth: '2026-04', dealType: 'Private Cabin', lockInTerm: 12, exitClauseMonths: null, seats: 3, monthlyRevenue: 45000, oldMonthlyRevenue: 0, securityDeposit: 90000, rateType: 'Rack rate', leadSource: 'Referral', brokerInvolved: false, founderSourced: false, founderClosed: false, agreementSigned: true, firstInvoicePaid: true, sdPaid: true, retentionStatus: 'Active <60 days', isOwnerId: 'u-mainak', cmOwnerId: 'u-cm-viz', closerOwnerId: 'u-mainak', marketingOwnerId: null, roleSplitRule: 'IS sourced, CM toured, IS closed', notes: 'Local referral, full rack rate', approvalStatus: 'Pending' },
-  { id: 'd-003', companyName: 'BrokerBro Co', centerId: 'blr-kor', startMonth: '2026-04', dealType: 'New Membership', lockInTerm: 6, exitClauseMonths: 1, seats: 6, monthlyRevenue: 96000, oldMonthlyRevenue: 0, securityDeposit: 96000, rateType: 'Discounted approved', leadSource: 'Broker', brokerInvolved: true, founderSourced: false, founderClosed: false, agreementSigned: true, firstInvoicePaid: true, sdPaid: false, retentionStatus: 'Active <60 days', isOwnerId: 'u-mainak', cmOwnerId: 'u-cm-blr', closerOwnerId: 'u-cm-blr', marketingOwnerId: null, roleSplitRule: 'Broker lead', notes: '1mo exit clause makes effective lock-in 1mo, SD pending', approvalStatus: 'Pending' },
-  { id: 'd-004', companyName: 'Acme Designs Pvt Ltd', centerId: 'kol-ex', startMonth: '2026-05', dealType: 'Upsell', lockInTerm: 12, exitClauseMonths: null, seats: 3, monthlyRevenue: 105000, oldMonthlyRevenue: 60000, securityDeposit: 0, rateType: 'Standard approved', leadSource: 'Existing member', brokerInvolved: false, founderSourced: false, founderClosed: false, agreementSigned: true, firstInvoicePaid: true, sdPaid: true, retentionStatus: 'Active <60 days', isOwnerId: 'u-mainak', cmOwnerId: 'u-cm-kol', closerOwnerId: 'u-cm-kol', marketingOwnerId: null, roleSplitRule: 'Existing member upsell', notes: 'Same company added 3 seats', approvalStatus: 'Approved' },
-  { id: 'd-005', companyName: 'StrategicBigCo', centerId: 'blr-kor', startMonth: '2026-05', dealType: 'Enterprise Office', lockInTerm: 24, exitClauseMonths: null, seats: 15, monthlyRevenue: 285000, oldMonthlyRevenue: 0, securityDeposit: 570000, rateType: 'Strategic exception', leadSource: 'Founder sourced', brokerInvolved: false, founderSourced: true, founderClosed: true, agreementSigned: true, firstInvoicePaid: true, sdPaid: true, retentionStatus: 'Active <60 days', isOwnerId: 'u-mainak', cmOwnerId: 'u-cm-blr', closerOwnerId: 'u-founder', marketingOwnerId: null, roleSplitRule: 'Founder sourced/closed', notes: 'Udbhav brought and closed', approvalStatus: 'Pending' },
-  { id: 'd-006', companyName: 'Quick Cancel Co', centerId: 'kol-ex', startMonth: '2026-03', dealType: 'New Membership', lockInTerm: 6, exitClauseMonths: null, seats: 2, monthlyRevenue: 30000, oldMonthlyRevenue: 0, securityDeposit: 30000, rateType: 'Standard approved', leadSource: 'Google Ads', brokerInvolved: false, founderSourced: false, founderClosed: false, agreementSigned: true, firstInvoicePaid: true, sdPaid: true, retentionStatus: 'Cancelled <60 days', isOwnerId: 'u-mainak', cmOwnerId: 'u-cm-kol', closerOwnerId: 'u-mainak', marketingOwnerId: 'u-mkt', roleSplitRule: 'IS sourced, CM toured, IS closed', notes: 'Cancelled at day 35', approvalStatus: 'Approved' },
-];
-
-const DEFAULT_TARGETS = {
-  '2026-04': { 'u-mainak': { newMrrTarget: 525000, tourTarget: 30 }, 'kol-ex': { newMrrTarget: 125000 }, 'kol-new': { newMrrTarget: 150000 }, 'viz-dg': { newMrrTarget: 150000 }, 'blr-kor': { newMrrTarget: 200000 } },
-  '2026-05': { 'u-mainak': { newMrrTarget: 525000, tourTarget: 30 }, 'kol-ex': { newMrrTarget: 125000 }, 'kol-new': { newMrrTarget: 150000 }, 'viz-dg': { newMrrTarget: 150000 }, 'blr-kor': { newMrrTarget: 200000 } },
-};
-
-const DEFAULT_STATE = {
-  rules: DEFAULT_RULES,
-  deals: SAMPLE_DEALS,
-  centers: DEFAULT_CENTERS,
-  targets: DEFAULT_TARGETS,
-};
-const FALLBACK_ENABLED = process.env.NEXT_PUBLIC_ENABLE_FALLBACK_DATA === 'true';
 
 function effectiveLockIn(headline, exitClauseMonths) {
   if (exitClauseMonths == null) return headline;
@@ -111,11 +32,13 @@ function effectiveLockIn(headline, exitClauseMonths) {
 }
 
 function pointValueForAchievement(achievementPct, slabs) {
+  if (!slabs?.length) return 0;
   const slab = slabs.find(s => achievementPct >= s.min && achievementPct < s.max);
-  return slab ? slab.pointValue : slabs[0].pointValue;
+  return slab ? slab.pointValue : (slabs[0]?.pointValue ?? 0);
 }
 
 function occupancyMultiplier(occupancy, ramp) {
+  if (!ramp?.length) return 1.0;
   const slab = ramp.find(s => occupancy >= s.min && occupancy < s.max);
   return slab ? slab.multiplier : 1.0;
 }
@@ -227,11 +150,11 @@ function downloadCsv(filename, rows) {
 
 export default function RevenueOS() {
   const [view, setView] = useState('founder');
-  const [rules, setRules] = useState(DEFAULT_RULES);
-  const [deals, setDeals] = useState(SAMPLE_DEALS);
-  const [centers, setCenters] = useState(DEFAULT_CENTERS);
-  const [users] = useState(DEFAULT_USERS);
-  const [targets, setTargets] = useState(DEFAULT_TARGETS);
+  const [rules, setRules] = useState(EMPTY_RULES);
+  const [deals, setDeals] = useState([]);
+  const [centers, setCenters] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [targets, setTargets] = useState({});
   const [currentMonth, setCurrentMonth] = useState('2026-05');
   const [editingDeal, setEditingDeal] = useState(null);
   const [selectedDealId, setSelectedDealId] = useState(null);
@@ -245,45 +168,33 @@ export default function RevenueOS() {
 
     (async () => {
       try {
-        const result = await loadAppState(DEFAULT_STATE);
+        const result = await loadAppState();
         if (cancelled) return;
-        setCanPersist(result.configured);
 
-        if (result.configured) {
-          setRules(result.data.rules || DEFAULT_RULES);
-          setDeals(result.data.deals || SAMPLE_DEALS);
-          setCenters(result.data.centers || DEFAULT_CENTERS);
-          setTargets(result.data.targets || DEFAULT_TARGETS);
+        if (!result.configured) {
+          setCanPersist(false);
+          setLoadError(result.errorMessage || 'Supabase data unavailable.');
           return;
         }
 
-        if (FALLBACK_ENABLED) {
-          setRules(DEFAULT_RULES);
-          setDeals(SAMPLE_DEALS);
-          setCenters(DEFAULT_CENTERS);
-          setTargets(DEFAULT_TARGETS);
-          setSaveStatus('Using fallback demo data (fallback mode enabled).');
+        if (result.missingKeys?.length) {
+          setCanPersist(false);
+          setLoadError(
+            `Supabase app_state is missing required keys: ${result.missingKeys.join(', ')}.`
+          );
           return;
         }
 
-        setLoadError(
-          result.errorMessage ||
-            'Supabase data unavailable. Fallback is disabled.'
-        );
+        setCanPersist(true);
+        setRules(result.data.rules);
+        setDeals(Array.isArray(result.data.deals) ? result.data.deals : []);
+        setCenters(Array.isArray(result.data.centers) ? result.data.centers : []);
+        setUsers(Array.isArray(result.data.users) ? result.data.users : []);
+        setTargets(result.data.targets || {});
       } catch (e) {
         if (!cancelled) {
           setCanPersist(false);
-          if (FALLBACK_ENABLED) {
-            setRules(DEFAULT_RULES);
-            setDeals(SAMPLE_DEALS);
-            setCenters(DEFAULT_CENTERS);
-            setTargets(DEFAULT_TARGETS);
-            setSaveStatus(
-              `Supabase load failed. Using fallback demo data: ${e.message}`
-            );
-          } else {
-            setLoadError(`Failed to load Supabase data: ${e.message}`);
-          }
+          setLoadError(`Failed to load Supabase data: ${e.message}`);
         }
       } finally {
         if (!cancelled) {
@@ -338,10 +249,6 @@ export default function RevenueOS() {
         <div className="max-w-3xl bg-white border border-red-200 rounded-lg p-6">
           <h1 className="text-xl font-semibold text-red-700">Data source unavailable</h1>
           <p className="text-sm text-stone-700 mt-2">{loadError}</p>
-          <p className="text-sm text-stone-600 mt-3">
-            Fallback demo data is disabled. To explicitly enable it, set
-            <span className="font-mono"> NEXT_PUBLIC_ENABLE_FALLBACK_DATA=true</span>.
-          </p>
         </div>
       </div>
     );
@@ -389,7 +296,7 @@ export default function RevenueOS() {
         <main className="flex-1 p-8" style={{ maxWidth: '1400px' }}>
           {view === 'founder' && <FounderView results={results} centers={centers} targets={targets} currentMonth={currentMonth} />}
           {view === 'mainak' && <MainakView results={results} centers={centers} targets={targets} currentMonth={currentMonth} rules={rules} monthlyMrrByPerson={monthlyMrrByPerson} />}
-          {view === 'deals' && <DealsView results={results} centers={centers} setEditingDeal={setEditingDeal} setSelectedDealId={setSelectedDealId} selectedDealId={selectedDealId} setDeals={setDeals} />}
+          {view === 'deals' && <DealsView results={results} centers={centers} users={users} rules={rules} currentMonth={currentMonth} setEditingDeal={setEditingDeal} setSelectedDealId={setSelectedDealId} selectedDealId={selectedDealId} setDeals={setDeals} />}
           {view === 'approvals' && <ApprovalsView results={results} centers={centers} setDeals={setDeals} />}
           {view === 'rules' && <RulesView rules={rules} setRules={setRules} />}
           {view === 'targets' && <TargetsView targets={targets} setTargets={setTargets} centers={centers} users={users} />}
@@ -611,8 +518,25 @@ function MainakView({ results, centers, targets, currentMonth, rules, monthlyMrr
   );
 }
 
-function DealsView({ results, centers, setEditingDeal, setSelectedDealId, selectedDealId, setDeals }) {
+function DealsView({ results, centers, users, rules, currentMonth, setEditingDeal, setSelectedDealId, selectedDealId, setDeals }) {
   const selected = results.find(r => r.deal.id === selectedDealId);
+  const dealTypes = Object.keys(rules.dealTypePoints || {});
+  const rateTypes = Object.keys(rules.revenueQualityMultipliers || {});
+  const retentionStatuses = Object.keys(rules.retentionMultipliers || {});
+  const roleSplitRules = Object.keys(rules.roleSplits || {});
+  const defaultIsOwnerId = users.find(u => u.role === 'Inside Sales')?.id || users[0]?.id || '';
+  const defaultCmOwnerId = users.find(u => u.role === 'Community Manager')?.id || users[0]?.id || '';
+  const defaultCenterId = centers[0]?.id || '';
+  const canCreateDeal = Boolean(
+    defaultCenterId &&
+    defaultIsOwnerId &&
+    defaultCmOwnerId &&
+    dealTypes.length &&
+    rateTypes.length &&
+    retentionStatuses.length &&
+    roleSplitRules.length
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between">
@@ -620,8 +544,35 @@ function DealsView({ results, centers, setEditingDeal, setSelectedDealId, select
           <h1 className="text-2xl font-semibold tracking-tight">Deals</h1>
           <p className="text-sm text-stone-500 mt-1">{results.length} total · enter closures here</p>
         </div>
-        <button onClick={() => setEditingDeal({ startMonth: '2026-05', dealType: 'New Membership', lockInTerm: 12, seats: 1, monthlyRevenue: 0, oldMonthlyRevenue: 0, rateType: 'Standard approved', leadSource: 'Direct', retentionStatus: 'Active <60 days', isOwnerId: 'u-mainak', cmOwnerId: 'u-cm-kol', closerOwnerId: 'u-mainak', roleSplitRule: 'IS sourced, CM toured, IS closed', approvalStatus: 'Pending', centerId: 'kol-ex' })}
-          className="px-4 py-2 bg-orange-600 text-white text-sm rounded hover:bg-orange-700">+ New deal</button>
+        <button
+          onClick={() =>
+            setEditingDeal({
+              startMonth: currentMonth,
+              dealType: dealTypes[0],
+              lockInTerm: 12,
+              seats: 1,
+              monthlyRevenue: 0,
+              oldMonthlyRevenue: 0,
+              rateType: rateTypes[0],
+              leadSource: 'Direct',
+              retentionStatus: retentionStatuses[0],
+              isOwnerId: defaultIsOwnerId,
+              cmOwnerId: defaultCmOwnerId,
+              closerOwnerId: defaultIsOwnerId,
+              roleSplitRule: roleSplitRules[0],
+              approvalStatus: 'Pending',
+              centerId: defaultCenterId,
+            })
+          }
+          disabled={!canCreateDeal}
+          className={`px-4 py-2 text-white text-sm rounded ${
+            canCreateDeal
+              ? 'bg-orange-600 hover:bg-orange-700'
+              : 'bg-stone-300 cursor-not-allowed'
+          }`}
+        >
+          + New deal
+        </button>
       </div>
 
       <div className="border border-stone-200 rounded-lg bg-white overflow-hidden">
@@ -906,8 +857,9 @@ function RulesView({ rules, setRules }) {
         </div>
       </Section>
 
-      <button onClick={() => { if (confirm('Reset to default rules?')) setRules(DEFAULT_RULES); }}
-        className="px-4 py-2 bg-red-600 text-white text-sm rounded hover:bg-red-700">Reset to defaults</button>
+      <div className="text-xs text-stone-500">
+        Rule reset is disabled in code. Manage canonical rule values from Supabase.
+      </div>
     </div>
   );
 }
