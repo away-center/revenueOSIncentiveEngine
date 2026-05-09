@@ -24,6 +24,11 @@ Required env vars:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
+Optional flag:
+
+- `NEXT_PUBLIC_ENABLE_FALLBACK_DATA=false` (default)
+  - set to `true` only when you explicitly want demo fallback data
+
 How it works:
 
 - The browser never talks to Supabase directly.
@@ -42,10 +47,11 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## 3) Deploy
 
-Deploy to Vercel (or any Next.js host) and add the same two env vars in the deployment settings.
+Deploy to Vercel (or any Next.js host) and add the required env vars in the deployment settings.
 
 ## Notes
 
 - UI and incentive logic are preserved from the original JSX file.
 - Static in-file data is now persisted in Supabase.
-- If env vars are missing, the app renders with defaults and skips persistence.
+- If Supabase is unavailable and fallback is disabled, the app shows a blocking data-source error screen.
+- Demo fallback data is only shown when `NEXT_PUBLIC_ENABLE_FALLBACK_DATA=true`.

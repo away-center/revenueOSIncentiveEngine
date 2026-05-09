@@ -103,6 +103,7 @@ const DEFAULT_STATE = {
   centers: DEFAULT_CENTERS,
   targets: DEFAULT_TARGETS,
 };
+const FALLBACK_ENABLED = process.env.NEXT_PUBLIC_ENABLE_FALLBACK_DATA === 'true';
 
 function effectiveLockIn(headline, exitClauseMonths) {
   if (exitClauseMonths == null) return headline;
@@ -236,6 +237,7 @@ export default function RevenueOS() {
   const [selectedDealId, setSelectedDealId] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [canPersist, setCanPersist] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
 
   useEffect(() => {
@@ -245,18 +247,43 @@ export default function RevenueOS() {
       try {
         const result = await loadAppState(DEFAULT_STATE);
         if (cancelled) return;
-        setRules(result.data.rules || DEFAULT_RULES);
-        setDeals(result.data.deals || SAMPLE_DEALS);
-        setCenters(result.data.centers || DEFAULT_CENTERS);
-        setTargets(result.data.targets || DEFAULT_TARGETS);
         setCanPersist(result.configured);
-        if (!result.configured && result.errorMessage) {
-          setSaveStatus(result.errorMessage);
+
+        if (result.configured) {
+          setRules(result.data.rules || DEFAULT_RULES);
+          setDeals(result.data.deals || SAMPLE_DEALS);
+          setCenters(result.data.centers || DEFAULT_CENTERS);
+          setTargets(result.data.targets || DEFAULT_TARGETS);
+          return;
         }
+
+        if (FALLBACK_ENABLED) {
+          setRules(DEFAULT_RULES);
+          setDeals(SAMPLE_DEALS);
+          setCenters(DEFAULT_CENTERS);
+          setTargets(DEFAULT_TARGETS);
+          setSaveStatus('Using fallback demo data (fallback mode enabled).');
+          return;
+        }
+
+        setLoadError(
+          result.errorMessage ||
+            'Supabase data unavailable. Fallback is disabled.'
+        );
       } catch (e) {
         if (!cancelled) {
           setCanPersist(false);
-          setSaveStatus(`Failed to load Supabase data: ${e.message}`);
+          if (FALLBACK_ENABLED) {
+            setRules(DEFAULT_RULES);
+            setDeals(SAMPLE_DEALS);
+            setCenters(DEFAULT_CENTERS);
+            setTargets(DEFAULT_TARGETS);
+            setSaveStatus(
+              `Supabase load failed. Using fallback demo data: ${e.message}`
+            );
+          } else {
+            setLoadError(`Failed to load Supabase data: ${e.message}`);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -305,6 +332,20 @@ export default function RevenueOS() {
   }), [deals, rules, centers, targets, monthlyMrrByPerson]);
 
   if (!loaded) return <div className="p-8 text-stone-500">Loading Revenue OS...</div>;
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-stone-50 text-stone-900 p-8">
+        <div className="max-w-3xl bg-white border border-red-200 rounded-lg p-6">
+          <h1 className="text-xl font-semibold text-red-700">Data source unavailable</h1>
+          <p className="text-sm text-stone-700 mt-2">{loadError}</p>
+          <p className="text-sm text-stone-600 mt-3">
+            Fallback demo data is disabled. To explicitly enable it, set
+            <span className="font-mono"> NEXT_PUBLIC_ENABLE_FALLBACK_DATA=true</span>.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const navItems = [
     { id: 'founder', label: 'Founder Dashboard' },
